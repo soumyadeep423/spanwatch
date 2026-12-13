@@ -8,7 +8,7 @@
 
 import type { Turn } from "./model.js";
 import type { RawSpan } from "./ingest/otel.js";
-import { isGeneration, isToolCall, toGeneration, toToolCall } from "./ingest/otel.js";
+import { isGeneration, isToolCall, sessionOf, toGeneration, toToolCall } from "./ingest/otel.js";
 
 function rootOf(span: RawSpan, byId: ReadonlyMap<string, RawSpan>): RawSpan {
   let current = span;
@@ -49,6 +49,7 @@ export function rebuildTurns(spans: readonly RawSpan[]): Turn[] {
       turns.push({
         id: rootId,
         traceId,
+        sessionId: group.map(sessionOf).find((id) => id !== null) ?? null,
         startMs: group[0]?.startMs ?? null,
         generations,
         toolCalls,

@@ -3,7 +3,7 @@
  * Two commands, both thin wrappers over the library:
  *
  *   spanwatch analyze <traces.jsonl> [--html report.html]
- *   spanwatch dev [--port 4318] [--webhook <url>] [--min-severity high] [--html report.html]
+ *   spanwatch dev [--port 4318] [--host 127.0.0.1] [--webhook <url>] [--min-severity high] [--html report.html]
  */
 
 import { writeFile } from "node:fs/promises";
@@ -19,7 +19,7 @@ import { startReceiver } from "./receiver.js";
 const USAGE = `spanwatch — a failure detector for AI agent traces
 
   spanwatch analyze <traces.jsonl> [--html report.html]
-  spanwatch dev [--port 4318] [--webhook <url>] [--min-severity low|medium|high] [--html report.html]
+  spanwatch dev [--port 4318] [--host 127.0.0.1] [--webhook <url>] [--min-severity low|medium|high] [--html report.html]
 `;
 
 function flag(args: string[], name: string): string | undefined {
@@ -49,8 +49,10 @@ async function runAnalyze(args: string[]): Promise<void> {
 
 async function runDev(args: string[]): Promise<void> {
   const minSeverity = (flag(args, "--min-severity") ?? "low") as Severity;
+  const host = flag(args, "--host") ?? "127.0.0.1";
   const receiver = await startReceiver({
     port: Number(flag(args, "--port") ?? 4318),
+    host,
     webhook: flag(args, "--webhook"),
     minSeverity,
     onBatch: (received, total) => {
@@ -62,8 +64,8 @@ async function runDev(args: string[]): Promise<void> {
   });
 
   process.stderr.write(
-    `spanwatch listening on http://localhost:${receiver.port}\n` +
-      `point your app:  OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:${receiver.port}\n` +
+    `spanwatch listening on http://${host}:${receiver.port}\n` +
+      `point your app:  OTEL_EXPORTER_OTLP_ENDPOINT=http://${host}:${receiver.port}\n` +
       `Ctrl-C for the report\n\n`,
   );
 

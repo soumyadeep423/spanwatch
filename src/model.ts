@@ -33,6 +33,8 @@ export interface ToolCall {
 export interface Turn {
   readonly id: string;
   readonly traceId: string;
+  /** The conversation this turn belongs to, when the trace names one. */
+  readonly sessionId: string | null;
   readonly startMs: number | null;
   readonly generations: readonly Generation[];
   readonly toolCalls: readonly ToolCall[];
@@ -47,8 +49,14 @@ export interface Finding {
   readonly severity: Severity;
   /** One human sentence: what happened, where, how big. */
   readonly summary: string;
-  /** Tokens attributable to this failure — the ranking currency. */
+  /**
+   * Tokens charged to this failure — the ranking currency. A token is charged
+   * to one finding only: when several findings point at the same turn, the
+   * largest keeps its tokens and the others keep what is left (see analyze).
+   */
   readonly tokensBurned: number;
+  /** Tokens tied to this failure that a higher-ranked finding already holds. */
+  readonly tokensShared?: number;
   readonly turnId: string | null;
   /** Span ids a human can look up in their tracing UI. */
   readonly evidence: readonly string[];
@@ -56,6 +64,23 @@ export interface Finding {
 
 /** A detector is a pure function: turns in, findings out. */
 export type Detector = (turns: readonly Turn[]) => Finding[];
+
+/**
+ * The part of a turn's tokens that `calls` of its tool calls account for: an
+ * even share per call. A loop of 9 calls in a turn of 9 wasted 8 calls' worth,
+ * not the whole turn; the first call was legitimate.
+ */
+export function shareOfTurn(turn: Turn, calls: number): number {
+  if (turn.totalTokens <= 0 || turn.toolCalls.length === 0) return 0;
+  const counted = Math.min(Math.max(calls, 0), turn.toolCalls.length);
+  return Math.round((turn.totalTokens * counted) / turn.toolCalls.length);
+}
+
+/** Calls belong together when they are in one conversation: the session the
+ * trace names, or failing that, the trace itself. */
+export function conversationOf(turn: Turn): string {
+  return turn.sessionId ?? turn.traceId;
+}
 
 const SEVERITY_ORDER: Record<Severity, number> = { low: 0, medium: 1, high: 2 };
 

@@ -26,7 +26,7 @@ export const costAnomaly: Detector = (turns) => {
       detector: "cost_anomaly",
       severity: multiple >= 10 ? "high" : "low",
       summary: `spend jumped to ${turn.totalTokens.toLocaleString("en-US")} tokens — ${multiple.toFixed(1)}x the mean of the previous ${WINDOW} turns`,
-      tokensBurned: turn.totalTokens,
+      tokensBurned: Math.round(turn.totalTokens - mean),
       turnId: turn.id,
       evidence: turn.generations.map((g) => g.spanId),
     });

@@ -34,6 +34,7 @@ const MODEL_KEYS = ["gen_ai.response.model", "gen_ai.request.model", "llm.model_
 const TOOL_NAME_KEYS = ["gen_ai.tool.name", "llm.tool.name", "tool.name"];
 const TOOL_ARGS_KEYS = ["gen_ai.tool.call.arguments", "gen_ai.tool.args", "tool.arguments", "input.value"];
 const TOOL_OUTPUT_KEYS = ["gen_ai.tool.call.result", "gen_ai.tool.output", "tool.result", "output.value"];
+const SESSION_KEYS = ["gen_ai.conversation.id", "session.id", "langfuse.session.id"];
 
 /** Unwrap an OTLP attribute value ({ stringValue: "x" } → "x"); pass plain values through. */
 function unwrapValue(value: unknown): unknown {
@@ -171,6 +172,11 @@ function firstNumber(attrs: Readonly<Record<string, unknown>>, keys: readonly st
     if (typeof value === "string" && value !== "" && Number.isFinite(Number(value))) return Number(value);
   }
   return null;
+}
+
+/** The conversation a span belongs to, if the exporter recorded one. */
+export function sessionOf(span: RawSpan): string | null {
+  return firstString(span.attributes, SESSION_KEYS);
 }
 
 export function isGeneration(span: RawSpan): boolean {

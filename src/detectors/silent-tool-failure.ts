@@ -5,6 +5,7 @@
  */
 
 import type { Detector, Finding } from "../model.js";
+import { shareOfTurn } from "../model.js";
 
 const THRESHOLD = 2;
 const DEGENERATE = new Set(["", "[]", "{}", "null", "none", "undefined"]);
@@ -53,7 +54,7 @@ export const silentToolFailure: Detector = (turns) => {
         detector: "silent_tool_failure",
         severity: "high",
         summary: `${tool} returned an empty result ${entry.degenerate.length}/${entry.judged} times (status OK); the model kept going instead of surfacing it`,
-        tokensBurned: turn.totalTokens,
+        tokensBurned: shareOfTurn(turn, entry.degenerate.length),
         turnId: turn.id,
         evidence: entry.degenerate,
       });

@@ -27,5 +27,27 @@ export function analyze(turns: readonly Turn[], options: AnalyzeOptions = {}): F
     }
   }
   findings.sort((a, b) => b.tokensBurned - a.tokensBurned);
-  return findings;
+  return chargeOnce(turns, findings).sort((a, b) => b.tokensBurned - a.tokensBurned);
+}
+
+/**
+ * A token can only be wasted once. A loop, the empty results that caused it
+ * and the runaway turn they produced are three views of the same tokens, and
+ * adding them up would report more waste than the turn ever spent.
+ *
+ * So within one turn the largest finding keeps its tokens, and each finding
+ * after it keeps only what the turn has left. What it gave up is kept in
+ * `tokensShared`, so the report can still say how big it was.
+ * `findings` must already be sorted, largest first.
+ */
+function chargeOnce(turns: readonly Turn[], findings: readonly Finding[]): Finding[] {
+  const left = new Map(turns.map((turn) => [turn.id, turn.totalTokens]));
+  return findings.map((finding) => {
+    if (finding.turnId === null) return finding;
+    const available = left.get(finding.turnId) ?? 0;
+    const charged = Math.min(finding.tokensBurned, available);
+    left.set(finding.turnId, available - charged);
+    if (charged === finding.tokensBurned) return finding;
+    return { ...finding, tokensBurned: charged, tokensShared: finding.tokensBurned - charged };
+  });
 }

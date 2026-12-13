@@ -11,7 +11,7 @@ afterEach(async () => {
 });
 
 async function post(port: number, body: unknown): Promise<number> {
-  const res = await fetch(`http://localhost:${port}/v1/traces`, {
+  const res = await fetch(`http://127.0.0.1:${port}/v1/traces`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -58,10 +58,10 @@ describe("otlp receiver", () => {
         res.writeHead(200).end();
       });
     });
-    await new Promise<void>((done) => hook.listen(0, () => done()));
+    await new Promise<void>((done) => hook.listen(0, "127.0.0.1", () => done()));
     const hookPort = (hook.address() as { port: number }).port;
 
-    receiver = await startReceiver({ port: 0, webhook: `http://localhost:${hookPort}/alert`, minSeverity: "medium" });
+    receiver = await startReceiver({ port: 0, webhook: `http://127.0.0.1:${hookPort}/alert`, minSeverity: "medium" });
 
     const r = root("thook");
     const batch: Record<string, unknown>[] = [r];
@@ -75,7 +75,7 @@ describe("otlp receiver", () => {
   });
 
   it("a dead webhook never breaks the analysis", async () => {
-    receiver = await startReceiver({ port: 0, webhook: "http://localhost:1/nowhere" });
+    receiver = await startReceiver({ port: 0, webhook: "http://127.0.0.1:1/nowhere" });
     const r = root("tdead");
     const batch: Record<string, unknown>[] = [r];
     for (let i = 0; i < 4; i++) batch.push(toolCall(idOf(r), "search", { args: { q: "x" }, traceId: "tdead" }));
@@ -85,7 +85,7 @@ describe("otlp receiver", () => {
 
   it("tells protobuf senders how to switch to JSON", async () => {
     receiver = await startReceiver({ port: 0 });
-    const res = await fetch(`http://localhost:${receiver.port}/v1/traces`, {
+    const res = await fetch(`http://127.0.0.1:${receiver.port}/v1/traces`, {
       method: "POST",
       headers: { "content-type": "application/x-protobuf" },
       body: new Uint8Array([1, 2, 3]),
@@ -97,7 +97,7 @@ describe("otlp receiver", () => {
 
   it("rejects malformed JSON with 400, not a crash", async () => {
     receiver = await startReceiver({ port: 0 });
-    const res = await fetch(`http://localhost:${receiver.port}/v1/traces`, {
+    const res = await fetch(`http://127.0.0.1:${receiver.port}/v1/traces`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: "{not json",

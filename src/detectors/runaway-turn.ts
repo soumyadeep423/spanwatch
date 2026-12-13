@@ -32,7 +32,8 @@ export const runawayTurn: Detector = (turns) => {
       detector: "runaway_turn",
       severity: multiple >= 20 ? "high" : "medium",
       summary: `turn spent ${turn.totalTokens.toLocaleString("en-US")} tokens — ${multiple.toFixed(0)}x the median turn (${Math.round(baseline).toLocaleString("en-US")})`,
-      tokensBurned: turn.totalTokens,
+      // What a normal turn costs was going to be spent anyway; the excess is the waste.
+      tokensBurned: Math.round(turn.totalTokens - baseline),
       turnId: turn.id,
       evidence: turn.generations.map((g) => g.spanId),
     });

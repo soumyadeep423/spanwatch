@@ -56,7 +56,8 @@ describe("runaway_turn", () => {
     spans.push(r, generation(idOf(r), { in: 400_000, out: 2000 }));
     const findings = DETECTORS.runaway_turn!(turnsFrom(spans));
     expect(findings).toHaveLength(1);
-    expect(findings[0]?.tokensBurned).toBe(402_000);
+    // the excess over a normal turn (median 4,300), not the whole turn
+    expect(findings[0]?.tokensBurned).toBe(402_000 - 4_300);
   });
 
   it("needs enough peers to judge", () => {

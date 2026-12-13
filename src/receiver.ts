@@ -1,5 +1,8 @@
 /**
- * The `dev` mode: spanwatch AS the OTLP endpoint. OTLP/HTTP-JSON only —
+ * The `dev` mode: spanwatch AS the OTLP endpoint. It listens on this machine
+ * only (127.0.0.1) unless told otherwise: traces carry prompts and tool
+ * arguments, and nothing else on the network has any business sending them
+ * here or filling this process's memory. OTLP/HTTP-JSON only —
  * an HTTP POST with a JSON body, which node:http handles without a single
  * dependency. gRPC is deliberately out: locally every SDK can fall back to
  * HTTP, and a collector can forward for anyone who insists.
@@ -16,8 +19,15 @@ import { ingestOtlpRequest, type RawSpan } from "./ingest/otel.js";
 import { rebuildTurns } from "./rebuild.js";
 import { analyze } from "./analyze.js";
 
+/** Large enough for any real batch; small enough that one request cannot exhaust memory. */
+const MAX_BODY_BYTES = 16 * 1024 * 1024;
+
 export interface ReceiverOptions {
   readonly port?: number;
+  /** Interface to listen on. Default 127.0.0.1: reachable from this machine only. */
+  readonly host?: string;
+  /** Largest request body accepted, in bytes. Default 16 MiB. */
+  readonly maxBodyBytes?: number;
   readonly webhook?: string;
   readonly minSeverity?: Severity;
   /** Called once per NEW finding, as batches arrive. */
@@ -35,13 +45,21 @@ export interface Receiver {
   close(): Promise<void>;
 }
 
+/**
+ * What makes a finding "the same one" between batches. The summary is left out
+ * on purpose: it carries the running count ("called 4x", then "5x"), and keying
+ * on it announced a growing loop again on every call. The first evidence span
+ * identifies the failure; severity is included so an escalation is announced.
+ */
 function findingKey(finding: Finding): string {
-  return `${finding.detector}|${finding.turnId ?? ""}|${finding.summary}`;
+  return `${finding.detector}|${finding.turnId ?? ""}|${finding.evidence[0] ?? ""}|${finding.severity}`;
 }
 
 export function startReceiver(options: ReceiverOptions = {}): Promise<Receiver> {
   const spans: RawSpan[] = [];
   const reported = new Set<string>();
+  const host = options.host ?? "127.0.0.1";
+  const maxBodyBytes = options.maxBodyBytes ?? MAX_BODY_BYTES;
 
   const server = createServer((req, res) => {
     if (req.method !== "POST") {
@@ -56,8 +74,22 @@ export function startReceiver(options: ReceiverOptions = {}): Promise<Receiver> 
     }
 
     const chunks: Buffer[] = [];
-    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    let size = 0;
+    let tooLarge = false;
+    req.on("data", (chunk: Buffer) => {
+      if (tooLarge) return;
+      size += chunk.length;
+      if (size > maxBodyBytes) {
+        tooLarge = true;
+        chunks.length = 0;
+        res.writeHead(413, { "content-type": "application/json", connection: "close" })
+          .end(JSON.stringify({ error: `batch larger than ${maxBodyBytes} bytes` }));
+        return;
+      }
+      chunks.push(chunk);
+    });
     req.on("end", () => {
+      if (tooLarge) return;
       try {
         const body: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
         const received = ingestOtlpRequest(body);
@@ -91,7 +123,7 @@ export function startReceiver(options: ReceiverOptions = {}): Promise<Receiver> 
 
   return new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(options.port ?? 4318, () => {
+    server.listen(options.port ?? 4318, host, () => {
       const address = server.address();
       const port = typeof address === "object" && address !== null ? address.port : (options.port ?? 4318);
       resolve({

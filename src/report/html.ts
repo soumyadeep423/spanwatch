@@ -5,6 +5,7 @@
  */
 
 import type { Finding, Turn } from "../model.js";
+import { costOf } from "./terminal.js";
 
 function esc(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -54,7 +55,7 @@ export function renderHtml(turns: readonly Turn[], findings: readonly Finding[])
         <span class="rank">${i + 1}</span>
         <code class="detector">${esc(f.detector)}</code>
         <span class="severity" style="color:${SEVERITY_COLOR[f.severity] ?? "var(--muted)"}">${f.severity}</span>
-        ${f.tokensBurned > 0 ? `<span class="cost">~${f.tokensBurned.toLocaleString("en-US")} tokens</span>` : ""}
+        ${costOf(f) ? `<span class="cost">${esc(costOf(f))}</span>` : ""}
       </header>
       <p>${esc(f.summary)}</p>
       <details><summary>evidence (${f.evidence.length} span${f.evidence.length === 1 ? "" : "s"})${f.turnId ? ` · turn ${esc(f.turnId)}` : ""}</summary>

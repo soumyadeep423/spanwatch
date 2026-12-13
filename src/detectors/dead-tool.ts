@@ -4,6 +4,7 @@
  */
 
 import type { Detector, Finding } from "../model.js";
+import { shareOfTurn } from "../model.js";
 
 const MIN_CALLS = 3;
 const ERROR_RATE = 0.8;
@@ -16,7 +17,7 @@ export const deadTool: Detector = (turns) => {
       entry.total += 1;
       if (!call.ok) {
         entry.failed.push(call.spanId);
-        entry.tokens += turn.totalTokens > 0 ? Math.round(turn.totalTokens / Math.max(1, turn.toolCalls.length)) : 0;
+        entry.tokens += shareOfTurn(turn, 1);
       }
       byTool.set(call.tool, entry);
     }

@@ -5,6 +5,7 @@
  */
 
 import type { Detector, Finding } from "../model.js";
+import { shareOfTurn } from "../model.js";
 
 const THRESHOLD = 3;
 
@@ -16,10 +17,8 @@ export const retryStorm: Detector = (turns) => {
       const key = `${call.tool} ${call.argsHash ?? ""}`;
       const group = groups.get(key) ?? { tool: call.tool, spanIds: [], turnIds: new Set(), tokens: 0 };
       group.spanIds.push(call.spanId);
-      if (!group.turnIds.has(turn.id)) {
-        group.turnIds.add(turn.id);
-        group.tokens += turn.totalTokens;
-      }
+      group.turnIds.add(turn.id);
+      group.tokens += shareOfTurn(turn, 1); // this call's share, not the whole turn
       groups.set(key, group);
     }
   }
