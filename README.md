@@ -5,7 +5,7 @@
 **Not another tracing platform. A failure detector that reads the traces you already have.**
 
 [![npm](https://img.shields.io/npm/v/spanwatch.svg)](https://www.npmjs.com/package/spanwatch)
-[![Tests](https://img.shields.io/badge/tests-35%20passing-brightgreen.svg)](tests/)
+[![Tests](https://img.shields.io/badge/tests-45%20passing-brightgreen.svg)](tests/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Dependencies](https://img.shields.io/badge/dependencies-zero-lightgrey.svg)](package.json)
 
@@ -16,19 +16,21 @@
 Your tracing platform shows you ten thousand spans. It does not tell you that `search_flights` returned an empty array nine times with status OK, that the model kept retrying it, and that the turn burned 433,080 tokens before anyone noticed. spanwatch does:
 
 ```text
-spanwatch — 1 trace, 4 turns, 445,680 tokens analysed
+spanwatch — 4 traces, 4 turns, 445,680 tokens analysed
 
-[1] tool_loop  (high)  ~433,080 tokens
-    search_flights called 9x with identical args {"from":"BOM","to":"AMS"} in one turn
-    turn s10 · spans s12, s14, s16, s18, s20, s22, +3 more
-
-[2] runaway_turn  (high)  ~433,080 tokens
-    turn spent 433,080 tokens — 103x the median turn (4,200)
-
-[3] silent_tool_failure  (high)  ~433,080 tokens
+[1] silent_tool_failure  (high)  ~433,080 tokens
     search_flights returned an empty result 9/9 times (status OK); the model
     kept going instead of surfacing it
+    turn s7 · spans s9, s11, s13, s15, s17, s19, +3 more
+
+[2] runaway_turn  (high)  (~428,880 already counted above)
+    turn spent 433,080 tokens — 103x the median turn (4,200)
+
+[3] tool_loop  (high)  (~384,960 already counted above)
+    search_flights called 9x with identical args {"from":"BOM","to":"AMS"} in one turn
 ```
+
+The loop, the empty results behind it and the runaway turn they produced are three views of the same tokens. A token is charged to one finding only, so the numbers add up to what was really spent, and the cause comes first.
 
 It reads standard **OpenTelemetry GenAI** spans, so it works with whatever produced them — Vercel AI SDK, LangChain.js, Mastra, or hand-instrumented calls — and it never phones home: analysis is local, nothing is uploaded, no account exists.
 
@@ -46,7 +48,7 @@ Exits non-zero when a high-severity failure is found, so it doubles as a CI gate
 
 ```bash
 npx spanwatch dev
-# point your app:  OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+# point your app:  OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
 # reproduce the bug; warnings fire as spans stream in; Ctrl-C → full report
 ```
 
@@ -71,10 +73,10 @@ expect(findings.filter(f => f.severity === "high")).toEqual([]);
 
 | Detector | Fires when |
 |---|---|
-| `tool_loop` | the same tool is called with identical arguments again and again in one turn |
+| `tool_loop` | the same tool is called with identical arguments again and again in one turn. If the trace did not record arguments, only a long run is reported, at low severity |
 | `runaway_turn` | one turn spends a large multiple of the median turn |
 | `silent_tool_failure` | a tool keeps returning empty results with status OK, and the model keeps going |
-| `argument_drift` | a user-supplied fact changes between calls while its sibling fields hold constant |
+| `argument_drift` | a user-supplied fact changes between calls in one conversation while its sibling fields hold constant |
 | `dead_tool` | a tool fails nearly every call across the window |
 | `retry_storm` | the same failing call is carried across turns and retried at full price |
 | `cost_anomaly` | spend jumps sharply against the immediately preceding turns |
@@ -99,7 +101,7 @@ The HTML report is one self-contained file — inline styles, inline SVG chart, 
 ## Design rules
 
 1. **Reads standards, not SDKs.** OTel GenAI semantic conventions in; no per-framework capture code.
-2. **Local only.** Your prompts and tool arguments never leave your machine.
+2. **Local only.** Your prompts and tool arguments never leave your machine, and the live receiver listens on `127.0.0.1` only unless you pass `--host`.
 3. **Zero runtime dependencies.** `node:http` is the whole server.
 4. **Evidence or it didn't happen.** Every finding names its spans.
 5. **A broken detector never breaks the analysis.**
@@ -125,13 +127,20 @@ Working: OTel GenAI ingest (JSONL files and live OTLP/HTTP JSON), all seven dete
 
 Live-verified against a real agent: a Vercel AI SDK agent on Gemini, instrumented with the official `@ai-sdk/otel` integration, streamed spans into `spanwatch dev` — which flagged `tool_loop` while the agent was still running and `silent_tool_failure` as its root cause (the flight-search tool returned empty with status OK, three times, and the model kept going). That run also caught a real ingest bug: exporters JSON-stringify tool results that are often already JSON, so an empty array arrives as `"[]"` — quotes included; the degeneracy check now unwraps encoding layers, with a regression test.
 
-Not yet: gRPC ingest — set `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`, or forward through a collector.
+Not yet: gRPC and protobuf ingest. Most exporters send protobuf by default, so set `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`, or forward through a collector.
+
+Know before you rely on it:
+
+- Thresholds are fixed in code for now (a loop is 3 identical calls, a runaway turn is 5x the median).
+- `runaway_turn` and `cost_anomaly` compare turns across the whole file or session you give it. Feed it one agent's traffic at a time for a fair baseline.
+- A conversation is the session id the trace carries (`gen_ai.conversation.id`, `session.id`), or else the trace.
+- The live receiver keeps every span in memory until you stop it. It is a debugging tool, not a service.
 
 ## Development
 
 ```bash
 npm install
-npm test          # vitest, 35 tests, fake traces only — no network, no keys
+npm test          # vitest, 45 tests, fake traces only: no network, no keys
 npm run build     # tsup → dist/
 ```
 

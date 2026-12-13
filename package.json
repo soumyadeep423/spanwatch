@@ -1,6 +1,6 @@
 {
   "name": "spanwatch",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Not another tracing platform. A failure detector that reads the AI agent traces you already have.",
   "keywords": ["ai", "agents", "observability", "opentelemetry", "llm", "failure-detection", "tracing"],
   "license": "MIT",
